@@ -181,13 +181,15 @@ pub async fn map_strains_graph(
             aim_no_sliders,
             speed,
             flashlight,
+            reading,
         }) => aim
             .iter()
             .zip(aim_no_sliders)
             .zip(speed)
             .zip(flashlight)
-            .fold(0.0_f64, |max, (((a, b), c), d)| {
-                max.max(*a).max(*b).max(*c).max(*d)
+            .zip(reading)
+            .fold(0.0_f64, |max, ((((a, b), c), d), e)| {
+                max.max(*a).max(*b).max(*c).max(*d).max(*e)
             }),
         Strains::Taiko(TaikoStrains {
             color,
@@ -397,6 +399,7 @@ fn draw_mode_strains(
             draw_line!("Aim (Sliders)", strains.aim_no_sliders, GREEN);
             draw_line!("Speed", strains.speed, RED);
             draw_line!("Flashlight", strains.flashlight, MAGENTA);
+            draw_line!("Reading", strains.reading, YELLOW);
         }
         Strains::Taiko(strains) => {
             draw_line!("Stamina", strains.stamina, RED);
@@ -452,6 +455,7 @@ impl GraphStrains {
                 aim_no_sliders,
                 speed,
                 flashlight,
+                reading,
             }) => {
                 aim.iter()
                     .zip(aim_no_sliders.iter_mut())
@@ -463,6 +467,8 @@ impl GraphStrains {
                 *speed = create_curve(mem::take(speed)).wrap_err("Failed to build speed curve")?;
                 *flashlight = create_curve(mem::take(flashlight))
                     .wrap_err("Failed to build flashlight curve")?;
+                *reading =
+                    create_curve(mem::take(reading)).wrap_err("Failed to build reading curve")?;
             }
             Strains::Taiko(TaikoStrains {
                 color,

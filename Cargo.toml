@@ -50,8 +50,7 @@ rand = { version = "0.8" }
 regex = { version = "1.0" }
 rkyv = { version = "0.8" }
 rosu-mods = { version = "0.4.0", features = ["rkyv"] }
-rosu-pp = { version = "4.0.0" }
-# rosu-pp = { git = "https://github.com/MaxOhn/rosu-pp", branch = "pp-update" }
+rosu-pp = { version = "4.0.0" } # overridden by [patch.crates-io] below
 # rosu-pp = { path = "../rosu-pp" }
 rosu-v2 = { git = "https://github.com/MaxOhn/rosu-v2", branch = "lazer", default-features = false, features = ["macros", "metrics"] }
 rosu-pp-older = { git = "https://github.com/MaxOhn/rosu-pp-older.git", branch = "main" }
@@ -75,6 +74,11 @@ twilight-model = { version = "0.16", default-features = false }
 twilight-standby = { version = "0.16", default-features = false }
 url = { version = "2.5.8" }
 axum = { version = "0.8" }
+
+# Use the unreleased pp-update branch of rosu-pp everywhere, including inside
+# rosu-pp-older, so only one copy of the crate is compiled.
+[patch.crates-io]
+rosu-pp = { git = "https://github.com/MaxOhn/rosu-pp", branch = "pp-update" }
 
 [profile.dev.package.sqlx-macros]
 opt-level = 3
