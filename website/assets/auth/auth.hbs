@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Bathbot · {{kind}} authorization</title>
+    <link rel="icon" type="image/svg+xml" href="/auth/icon.svg">
+    <link rel="stylesheet" href="/auth/auth.css">
+</head>
+<body id="{{body_id}}">
+    <main class="card">
+        <img class="logo" src="/auth/icon.svg" alt="Bathbot">
+        {{#if name}}
+        <h1>Authorization successful</h1>
+        <p>Linked {{kind}} account <strong>{{name}}</strong>.</p>
+        <p class="hint">You can close this tab and go back to Discord.</p>
+        {{else}}
+        <h1>Authorization failed</h1>
+        <p>Could not link your {{kind}} account.</p>
+        <p class="error">{{error}}</p>
+        <p class="hint">Run the command in Discord again to get a new link.</p>
+        {{/if}}
+    </main>
+</body>
+</html>
