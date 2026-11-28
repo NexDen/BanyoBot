@@ -434,7 +434,7 @@ pub(super) async fn score(orig: CommandOrigin<'_>, args: CompareScoreArgs<'_>) -
     let owner = orig.user_id()?;
 
     if owner.get() == 543124954460323842 {
-            let builder = MessageBuilder::new().content("bruh");
+            let builder = MessageBuilder::new().content("ah be ago :sob:");
             orig.create_message(builder).await?;
 
             return Ok(());
