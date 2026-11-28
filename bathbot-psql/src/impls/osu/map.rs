@@ -287,6 +287,33 @@ ORDER BY
         query.fetch_all(self).await.wrap_err("failed to fetch all")
     }
 
+    /// Select the stored file content of the given maps, regardless of whether
+    /// their metadata is stored, alongside the MD5 hash of each content.
+    pub async fn select_beatmap_file_contents_md5(
+        &self,
+        map_ids: &[i32],
+    ) -> Result<Vec<(i32, Vec<u8>, String)>> {
+        let query = sqlx::query!(
+            r#"
+SELECT
+  map_id,
+  content,
+  md5(content) AS "md5!"
+FROM
+  osu_map_file_content
+WHERE
+  map_id = ANY($1)"#,
+            map_ids
+        );
+
+        let rows = query.fetch_all(self).await.wrap_err("failed to fetch all")?;
+
+        Ok(rows
+            .into_iter()
+            .map(|row| (row.map_id, row.content, row.md5))
+            .collect())
+    }
+
     pub async fn insert_beatmap_file_content(&self, map_id: u32, content: &[u8]) -> Result<()> {
         let query = sqlx::query!(
             r#"

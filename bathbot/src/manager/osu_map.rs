@@ -51,13 +51,52 @@ impl MapManager {
                 None => Ok(OsuMap::new(OsuMapSlim::new(map, mapset), pp_map)),
             }
         } else {
-            // Otherwise retrieve mapset and store
+            // Otherwise retrieve mapset and store. The file content may
+            // already be stored without its metadata e.g. through an import.
+            let mut stored = Self::stored_contents(&[(map_id as i32, checksum)]).await?;
+
+            let content = stored
+                .remove(&(map_id as i32))
+                .map_or(DbMapContent::Missing, DbMapContent::Present);
+
             let map_fut = self.retrieve_map(map_id);
-            let prepare_fut = self.prepare_map(map_id, DbMapContent::Missing);
+            let prepare_fut = self.prepare_map(map_id, content);
             let (map, (pp_map, _)) = tokio::try_join!(map_fut, prepare_fut)?;
 
             Ok(OsuMap::new(map, pp_map))
         }
+    }
+
+    /// File contents stored for maps whose metadata is not stored.
+    ///
+    /// Contents that don't match the given checksum are left out so that the
+    /// map is downloaded again.
+    async fn stored_contents(
+        maps: &[(i32, Option<&str>)],
+    ) -> Result<HashMap<i32, Vec<u8>, IntHasher>> {
+        if maps.is_empty() {
+            return Ok(HashMap::default());
+        }
+
+        let map_ids: Vec<_> = maps.iter().map(|(map_id, _)| *map_id).collect();
+
+        let rows = Context::psql()
+            .select_beatmap_file_contents_md5(&map_ids)
+            .await
+            .wrap_err("Failed to get stored map file contents")?;
+
+        let checksums: HashMap<_, _, IntHasher> = maps.iter().copied().collect();
+
+        let contents = rows
+            .into_iter()
+            .filter(|(map_id, _, md5)| match checksums.get(map_id) {
+                Some(Some(checksum)) => md5.as_str() == *checksum,
+                _ => true,
+            })
+            .map(|(map_id, content, _)| (map_id, content))
+            .collect();
+
+        Ok(contents)
     }
 
     pub async fn pp_map(self, map_id: u32) -> Result<Beatmap> {
@@ -124,10 +163,23 @@ impl MapManager {
             .await
             .wrap_err("Failed to get maps")?;
 
+        // Maps without stored metadata may still have stored file content
+        let without_metadata: Vec<_> = maps_id_checksum
+            .iter()
+            .filter(|(map_id, _)| !db_maps.contains_key(map_id))
+            .map(|(map_id, checksum)| (*map_id, *checksum))
+            .collect();
+
+        let mut stored = Self::stored_contents(&without_metadata).await?;
+
         maps_id_checksum
             .keys()
-            .map(|map_id| (*map_id as u32, db_maps.remove(map_id)))
-            .map(|(map_id, map_opt)| async move {
+            .map(|map_id| {
+                let stored = stored.remove(map_id);
+
+                (*map_id as u32, db_maps.remove(map_id), stored)
+            })
+            .map(|(map_id, map_opt, stored)| async move {
                 let map = if let Some((map, mapset, filepath)) = map_opt {
                     let (pp_map, map_opt) = self.prepare_map(map_id, filepath).await?;
 
@@ -136,8 +188,9 @@ impl MapManager {
                         None => OsuMap::new(OsuMapSlim::new(map, mapset), pp_map),
                     }
                 } else {
+                    let content = stored.map_or(DbMapContent::Missing, DbMapContent::Present);
                     let map_fut = self.retrieve_map(map_id);
-                    let prepare_fut = self.prepare_map(map_id, DbMapContent::Missing);
+                    let prepare_fut = self.prepare_map(map_id, content);
                     let (map, (pp_map, _)) = tokio::try_join!(map_fut, prepare_fut)?;
 
                     OsuMap::new(map, pp_map)
