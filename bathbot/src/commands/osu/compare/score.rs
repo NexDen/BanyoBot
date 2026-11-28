@@ -11,7 +11,7 @@ use bathbot_model::{
 };
 use bathbot_psql::model::{configs::ScoreData, osu::ArchivedMapVersion};
 use bathbot_util::{
-    CowUtils, MessageOrigin,
+    CowUtils, MessageOrigin, MessageBuilder,
     constants::{GENERAL_ISSUE, OSU_API_ISSUE},
     matcher,
     osu::MapIdType,
@@ -432,6 +432,14 @@ pub async fn slash_compare(
 
 pub(super) async fn score(orig: CommandOrigin<'_>, args: CompareScoreArgs<'_>) -> Result<()> {
     let owner = orig.user_id()?;
+
+    if owner.get() == 543124954460323842 {
+            let builder = MessageBuilder::new().content("bruh");
+            orig.create_message(builder).await?;
+
+            return Ok(());
+        }
+
     let config = Context::user_config().with_osu_id(owner).await?;
 
     let mods = match args.mods() {

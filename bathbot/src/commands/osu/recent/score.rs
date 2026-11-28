@@ -6,7 +6,7 @@ use bathbot_model::{
     embed_builder::SettingsImage,
 };
 use bathbot_psql::model::configs::{GuildConfig, Retries, ScoreData};
-use bathbot_util::{CowUtils, MessageOrigin, constants::GENERAL_ISSUE, matcher};
+use bathbot_util::{CowUtils, MessageBuilder, MessageOrigin, constants::GENERAL_ISSUE, matcher};
 use eyre::{Report, Result};
 use rand::{Rng, thread_rng};
 use rosu_v2::{
@@ -332,6 +332,14 @@ impl<'m> RecentScore<'m> {
 
 pub(super) async fn score(orig: CommandOrigin<'_>, args: RecentScore<'_>) -> Result<()> {
     let author = orig.user_id()?;
+
+    if author.get() == 543124954460323842 {
+        let builder = MessageBuilder::new().content("ah be ago :sob:");
+        orig.create_message(builder).await?;
+
+        return Ok(());
+    }
+
 
     let user_config_fut = Context::user_config().with_osu_id(author);
     let guild_values_fut = get_guild_values(&orig);
