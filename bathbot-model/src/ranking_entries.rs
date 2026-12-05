@@ -384,6 +384,7 @@ impl RankingKind {
                         UserModeStatsColumn::Playtime => "Playtime",
                         UserModeStatsColumn::Pp => "PP",
                         UserModeStatsColumn::PpPerMonth => "PP per month",
+                        UserModeStatsColumn::TopPp => "Top score PP",
                         UserModeStatsColumn::RankCountry => "Country rank",
                         UserModeStatsColumn::RankGlobal => "Global rank",
                         UserModeStatsColumn::ReplaysWatched => "Replays watched",

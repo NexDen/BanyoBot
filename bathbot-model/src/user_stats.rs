@@ -84,6 +84,8 @@ pub enum UserModeStatsColumn {
     Pp,
     #[option(name = "PP per Month", value = "pp_per_month")]
     PpPerMonth,
+    #[option(name = "Top score PP", value = "top_pp")]
+    TopPp,
     #[option(name = "Country rank", value = "country_rank")]
     RankCountry,
     #[option(name = "Global rank", value = "global_rank")]

@@ -154,6 +154,12 @@ impl ScoreArgs {
 
     pub async fn exec(mut self, user_args: UserArgsSlim) -> OsuResult<Vec<Score>> {
         let UserArgsSlim { user_id, mode } = user_args;
+
+        // Whether the first retrieved score is the user's top score. Legacy-only
+        // scores may leave out the actual top score.
+        let includes_top_score =
+            matches!(self.kind, ScoreKind::Top { offset: 0, .. }) && !self.legacy_scores;
+
         let mut again = true;
         let mut scores = Vec::new();
 
@@ -248,6 +254,16 @@ impl ScoreArgs {
             } else {
                 scores.append(&mut next_scores);
             }
+        }
+
+        if includes_top_score && let Some(pp) = scores.first().and_then(|score| score.pp) {
+            tokio::spawn(async move {
+                let upsert_fut = Context::psql().upsert_osu_user_top_pp(user_id, mode, pp);
+
+                if let Err(err) = upsert_fut.await {
+                    warn!(?err, "Failed to store top score pp");
+                }
+            });
         }
 
         let scores_clone = Box::from(scores.as_slice());

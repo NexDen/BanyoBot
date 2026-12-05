@@ -99,6 +99,7 @@ impl OsuUserStatsColumnName for UserModeStatsColumn {
             Self::Playtime => Some("playtime"),
             Self::Pp => Some("pp"),
             Self::PpPerMonth => None,
+            Self::TopPp => None,
             Self::RankCountry => Some("country_rank"),
             Self::RankGlobal => Some("global_rank"),
             Self::ReplaysWatched => Some("replays_watched"),

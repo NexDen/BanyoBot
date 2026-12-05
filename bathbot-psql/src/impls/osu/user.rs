@@ -475,6 +475,52 @@ JOIN (
                 Ok(UserStatsEntries::PpF32(convert_entries(entries)))
             }
 
+            UserModeStatsColumn::TopPp => {
+                let query = r#"
+SELECT
+  username,
+  country_code,
+  pp AS value
+FROM
+  (
+    SELECT
+      osu_id
+    FROM
+      user_configs
+    WHERE
+      discord_id = ANY($1)
+      AND osu_id IS NOT NULL
+  ) AS configs
+  JOIN osu_user_names AS names ON configs.osu_id = names.user_id
+  JOIN (
+    SELECT
+      user_id,
+      pp
+    FROM
+      osu_user_top_pp
+    WHERE
+      gamemode = $2
+  ) AS top ON names.user_id = top.user_id
+  JOIN (
+    SELECT
+      user_id,
+      country_code
+    FROM
+      osu_user_stats
+    WHERE
+      $3 :: VARCHAR(2) is NULL
+      OR country_code = $3
+  ) AS country ON names.user_id = country.user_id"#;
+
+                let mut entries = self
+                    .fetch_entries(query, discord_ids, Some(mode), country_code)
+                    .await?;
+
+                sort_dedup(&mut entries, false);
+
+                Ok(UserStatsEntries::PpF32(convert_entries(entries)))
+            }
+
             UserModeStatsColumn::RankCountry | UserModeStatsColumn::RankGlobal => {
                 let query = default_query(column.column().unwrap());
 
@@ -787,7 +833,45 @@ WHERE
             .await
             .wrap_err("Failed to execute osu_user_mode_stats query")?;
 
+        let query = sqlx::query!(
+            r#"
+DELETE FROM
+  osu_user_top_pp
+WHERE
+  user_id = $1"#,
+            user_id as i32
+        );
+
+        query
+            .execute(&mut *conn)
+            .await
+            .wrap_err("Failed to execute osu_user_top_pp query")?;
+
         Self::delete_osu_username(&mut *conn, user_id).await?;
+
+        Ok(())
+    }
+
+    /// Store the pp of a user's top score in a mode
+    pub async fn upsert_osu_user_top_pp(&self, user_id: u32, mode: GameMode, pp: f32) -> Result<()> {
+        let query = sqlx::query!(
+            r#"
+INSERT INTO osu_user_top_pp (user_id, gamemode, pp)
+VALUES
+  ($1, $2, $3) ON CONFLICT (user_id, gamemode) DO
+UPDATE
+SET
+  pp = $3,
+  last_update = NOW()"#,
+            user_id as i32,
+            mode as i16,
+            pp
+        );
+
+        query
+            .execute(self)
+            .await
+            .wrap_err("Failed to execute query")?;
 
         Ok(())
     }
