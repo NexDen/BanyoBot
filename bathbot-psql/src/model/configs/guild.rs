@@ -29,7 +29,7 @@ pub struct GuildConfig {
 }
 
 impl GuildConfig {
-    pub const DEFAULT_PREFIX: &str = "<";
+    pub const DEFAULT_PREFIX: &str = "*";
 }
 
 impl Default for GuildConfig {

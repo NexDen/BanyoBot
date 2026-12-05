@@ -1,4 +1,4 @@
-use std::{borrow::Cow, cmp::Reverse, fmt::Write, mem};
+use std::{borrow::Cow, cmp::Reverse, fmt::Write, mem, time::Duration};
 
 use bathbot_macros::{HasMods, HasName, SlashCommand, command};
 use bathbot_model::{
@@ -7,7 +7,7 @@ use bathbot_model::{
 };
 use bathbot_psql::model::configs::{GuildConfig, ListSize, ScoreData};
 use bathbot_util::{
-    CowUtils,
+    CowUtils, EmbedBuilder, MessageBuilder,
     constants::GENERAL_ISSUE,
     matcher,
     numbers::round,
@@ -20,6 +20,7 @@ use rosu_v2::{
     prelude::{GameMode, Grade, OsuError, Score},
     request::UserId,
 };
+use tokio::time::sleep;
 use twilight_interactions::command::{CommandModel, CommandOption, CreateCommand, CreateOption};
 use twilight_model::id::{Id, marker::UserMarker};
 
@@ -40,7 +41,7 @@ use crate::{
     },
     core::commands::{CommandOrigin, prefix::Args},
     manager::redis::osu::{UserArgs, UserArgsError},
-    util::{ChannelExt, InteractionCommandExt, interaction::InteractionCommand},
+    util::{ChannelExt, InteractionCommandExt, MessageExt, interaction::InteractionCommand},
 };
 
 mod if_;
@@ -810,7 +811,9 @@ pub(super) async fn top(orig: CommandOrigin<'_>, args: TopArgs<'_>) -> Result<()
 
     let pre_len = scores.len();
 
-    let entries = match process_scores(scores, &args, with_render, score_data).await {
+    let process_fut = process_scores(scores, &args, with_render, score_data);
+
+    let entries = match with_loading_message(&orig, process_fut).await {
         Ok(entries) => entries,
         Err(err) => {
             let _ = orig.error(GENERAL_ISSUE).await;
@@ -923,6 +926,67 @@ pub(super) async fn top(orig: CommandOrigin<'_>, args: TopArgs<'_>) -> Result<()
         .start_by_update(true)
         .begin(orig)
         .await
+}
+
+/// How long processing may take before a loading message is shown.
+const LOADING_DELAY: Duration = Duration::from_secs(2);
+
+/// Await the future and, if it takes a while, show a loading message so the
+/// user knows the command is still being processed.
+///
+/// Processing can take a while when many maps of the top scores have yet to be
+/// retrieved from the osu!api, especially when it ratelimits.
+async fn with_loading_message<T>(orig: &CommandOrigin<'_>, fut: impl Future<Output = T>) -> T {
+    tokio::pin!(fut);
+
+    tokio::select! {
+        output = &mut fut => return output,
+        _ = sleep(LOADING_DELAY) => {}
+    }
+
+    let embed = EmbedBuilder::new()
+        .description("Retrieving map data for the top scores, this may take a moment...");
+    let builder = MessageBuilder::new().embed(embed);
+
+    // For interactions, the loading message is the deferred response which
+    // will be overwritten by the actual response. For messages, the loading
+    // message is its own message which needs to be deleted afterwards.
+    let loading_msg = match orig {
+        CommandOrigin::Message { msg, permissions } => {
+            match msg.create_message(builder, *permissions).await {
+                Ok(response) => match response.model().await {
+                    Ok(loading_msg) => Some(loading_msg),
+                    Err(err) => {
+                        warn!(?err, "Failed to deserialize loading message");
+
+                        None
+                    }
+                },
+                Err(err) => {
+                    warn!(?err, "Failed to create loading message");
+
+                    None
+                }
+            }
+        }
+        CommandOrigin::Interaction { .. } => {
+            if let Err(err) = orig.update(builder).await {
+                warn!(?err, "Failed to show loading message");
+            }
+
+            None
+        }
+    };
+
+    let output = fut.await;
+
+    if let Some(loading_msg) = loading_msg
+        && let Err(err) = loading_msg.delete().await
+    {
+        warn!(?err, "Failed to delete loading message");
+    }
+
+    output
 }
 
 async fn process_scores(

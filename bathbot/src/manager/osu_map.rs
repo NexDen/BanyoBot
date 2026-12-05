@@ -299,7 +299,9 @@ impl MapManager {
     /// Request a [`BeatmapsetExtended`] from a map id and turn it into a
     /// [`OsuMapSlim`]
     async fn retrieve_map(self, map_id: u32) -> Result<OsuMapSlim> {
-        match Context::osu().beatmapset_from_map_id(map_id).await {
+        let res = Self::retry_ratelimited(|| Context::osu().beatmapset_from_map_id(map_id)).await;
+
+        match res {
             Ok(mapset) => {
                 let mapset_clone = mapset.clone();
                 tokio::spawn(async move { self.store(&mapset_clone).await });
@@ -315,7 +317,9 @@ impl MapManager {
 
     /// Request a [`BeatmapsetExtended`] from a mapset id
     async fn retrieve_mapset(self, mapset_id: u32) -> Result<BeatmapsetExtended> {
-        match Context::osu().beatmapset(mapset_id).await {
+        let res = Self::retry_ratelimited(|| Context::osu().beatmapset(mapset_id)).await;
+
+        match res {
             Ok(mapset) => {
                 let mapset_clone = mapset.clone();
                 tokio::spawn(async move { self.store(&mapset_clone).await });
@@ -376,6 +380,42 @@ impl MapManager {
                 Ok((map, None))
             }
         }
+    }
+
+    /// Send an osu!api request and retry with a backoff while it's ratelimited.
+    ///
+    /// When too many requests are sent, osu! responds with a 429 status and an
+    /// HTML body which rosu-v2 fails to parse, so a single 429 would otherwise
+    /// fail the whole command.
+    async fn retry_ratelimited<F, Fut, T>(mut request: F) -> std::result::Result<T, OsuError>
+    where
+        F: FnMut() -> Fut,
+        Fut: IntoFuture<Output = std::result::Result<T, OsuError>>,
+    {
+        const ATTEMPTS: usize = 6;
+
+        fn is_ratelimited(err: &OsuError) -> bool {
+            matches!(
+                err,
+                OsuError::Parsing { bytes, .. }
+                    if bytes.windows(17).any(|window| window == b"Too Many Requests")
+            )
+        }
+
+        let backoff = ExponentialBackoff::new(2).factor(500).max_delay(10_000);
+
+        for (duration, i) in backoff.take(ATTEMPTS).zip(2..) {
+            match request().await {
+                Err(err) if is_ratelimited(&err) => warn!(
+                    "osu!api ratelimited; backoff {duration:?} and then retry attempt #{i}"
+                ),
+                res => return res,
+            }
+
+            sleep(duration).await;
+        }
+
+        request().await
     }
 
     /// Download a map's file and retry if it failed
